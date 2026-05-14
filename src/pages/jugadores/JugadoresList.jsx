@@ -1,120 +1,150 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Link } from 'react-router-dom'
-import { Plus, Search, Filter, User, Eye, Edit, Trash2, Trophy, Target } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Plus, Search, Filter, User, Eye, Edit, Trash2, Trophy, Target, AlertCircle, TrendingUp, ChevronRight } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Badge from '../../components/ui/Badge'
 import Modal from '../../components/ui/Modal'
 import Table from '../../components/ui/Table'
+import { playerService } from '../../services/playerService'
+import { historicalService } from '../../services/historicalService'
 
 const JugadoresList = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [selectedPlayer, setSelectedPlayer] = useState(null)
+  const [players, setPlayers] = useState([])
+  const [goleadores, setGoleadores] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const navigate = useNavigate()
 
-  const players = [
-    { 
-      id: 1, 
-      name: 'Carlos Rodríguez', 
-      position: 'Delantero', 
-      number: 10, 
-      age: 25, 
-      team: 'FC Elite',
-      goals: 12, 
-      assists: 5,
-      matches: 15,
-      yellowCards: 2,
-      redCards: 0,
-      status: 'active'
-    },
-    { 
-      id: 2, 
-      name: 'Diego Martínez', 
-      position: 'Centrocampista', 
-      number: 8, 
-      age: 28, 
-      team: 'Real FC',
-      goals: 5, 
-      assists: 8,
-      matches: 18,
-      yellowCards: 4,
-      redCards: 1,
-      status: 'active'
-    },
-    { 
-      id: 3, 
-      name: 'Juan García', 
-      position: 'Defensa', 
-      number: 4, 
-      age: 30, 
-      team: 'Atlético Junior',
-      goals: 2, 
-      assists: 3,
-      matches: 20,
-      yellowCards: 6,
-      redCards: 0,
-      status: 'active'
-    },
-    { 
-      id: 4, 
-      name: 'Pedro López', 
-      position: 'Portero', 
-      number: 1, 
-      age: 32, 
-      team: 'Deportivo Cali',
-      goals: 0, 
-      assists: 0,
-      matches: 16,
-      yellowCards: 1,
-      redCards: 0,
-      status: 'injured'
-    },
-    { 
-      id: 5, 
-      name: 'Luis Hernández', 
-      position: 'Defensa', 
-      number: 2, 
-      age: 27, 
-      team: 'FC Elite',
-      goals: 1, 
-      assists: 2,
-      matches: 14,
-      yellowCards: 3,
-      redCards: 0,
-      status: 'active'
+  useEffect(() => {
+    loadPlayers()
+  }, [])
+
+  // Recargar goleadores cuando cambian los jugadores (para tener datos actualizados)
+  useEffect(() => {
+    if (players.length > 0) {
+      loadGoleadores()
     }
-  ]
+  }, [players])
+
+  const loadPlayers = async () => {
+    try {
+      setLoading(true)
+      const data = await playerService.getAll()
+      setPlayers(data)
+      setError('')
+    } catch (error) {
+      console.error('Error loading players:', error)
+      setError('Error al cargar los jugadores')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loadGoleadores = async () => {
+    try {
+      console.log('[JugadoresList] Cargando goleadores históricos...')
+      const data = await historicalService.getTopScorers()
+      console.log('[JugadoresList] Respuesta históricos:', data)
+      
+      // Si hay datos válidos del servicio histórico (con goles > 0)
+      if (data && data.length > 0 && data.some(g => (g.goles || 0) > 0)) {
+        console.log(`[JugadoresList] Usando ${data.length} goleadores del servicio histórico`)
+        setGoleadores(data.filter(g => (g.goles || 0) > 0).slice(0, 10))
+      } else {
+        // Fallback: usar los datos locales de jugadores que tengan goles
+        console.log('[JugadoresList] Sin datos históricos, usando jugadores locales con goles > 0')
+        const localGoleadores = players
+          .filter(p => (p.goles || 0) > 0)
+          .sort((a, b) => (b.goles || 0) - (a.goles || 0))
+          .slice(0, 10)
+          .map((p, index) => ({
+            id: p.id,
+            jugadorNombre: `${p.nombres} ${p.apellidos}`,
+            equipoNombre: p.equipo?.nombre || 'Sin equipo',
+            goles: p.goles || 0,
+            partidosJugados: p.partidosJugados || 0,
+            posicion: index + 1
+          }))
+        console.log('[JugadoresList] Goleadores locales:', localGoleadores)
+        setGoleadores(localGoleadores)
+      }
+    } catch (error) {
+      console.error('[JugadoresList] Error loading goleadores:', error)
+      // Fallback a datos locales
+      const localGoleadores = players
+        .filter(p => (p.goles || 0) > 0)
+        .sort((a, b) => (b.goles || 0) - (a.goles || 0))
+        .slice(0, 10)
+        .map((p, index) => ({
+          id: p.id,
+          jugadorNombre: `${p.nombres} ${p.apellidos}`,
+          equipoNombre: p.equipo?.nombre || 'Sin equipo',
+          goles: p.goles || 0,
+          partidosJugados: p.partidosJugados || 0,
+          posicion: index + 1
+        }))
+      setGoleadores(localGoleadores)
+    }
+  }
+
+  const handleDeletePlayer = async () => {
+    try {
+      await playerService.delete(selectedPlayer.id)
+      await loadPlayers()
+      setShowDeleteModal(false)
+      setSelectedPlayer(null)
+    } catch (error) {
+      console.error('Error deleting player:', error)
+      setError('Error al eliminar el jugador')
+    }
+  }
 
   const filteredPlayers = players.filter(player =>
-    player.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    player.position.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    player.team.toLowerCase().includes(searchTerm.toLowerCase())
+    (player.nombres || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (player.apellidos || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (player.documentoIdentidad || '').toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   const columns = [
     {
       key: 'name',
       title: 'Jugador',
-      render: (value, row) => (
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
-            <span className="text-white font-bold text-sm">{row.number}</span>
+      render: (value, row) => {
+        const calculateAge = (dob) => {
+          if (!dob) return '?';
+          const diffMs = Date.now() - new Date(dob).getTime();
+          return Math.abs(new Date(diffMs).getUTCFullYear() - 1970);
+        }
+        
+        return (
+          <div className="flex items-center space-x-3">
+            {row.fotoUrl ? (
+              <img src={row.fotoUrl} alt={row.nombres} className="w-10 h-10 rounded-full object-cover border border-white/10" />
+            ) : (
+              <div className="w-10 h-10 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
+                <span className="text-white font-bold text-sm">{(row.nombres && row.nombres.charAt(0)) || 'J'}</span>
+              </div>
+            )}
+            <div>
+              <p className="font-medium text-white">{row.nombres} {row.apellidos}</p>
+              <p className="text-sm text-white/60">ID: {row.documentoIdentidad} · {calculateAge(row.fechaNacimiento)} años</p>
+            </div>
           </div>
-          <div>
-            <p className="font-medium text-white">{value}</p>
-            <p className="text-sm text-white/60">{row.position} · {row.age} años</p>
-          </div>
-        </div>
-      )
+        )
+      }
     },
     {
       key: 'team',
-      title: 'Equipo',
-      render: (value) => (
+      title: 'Información',
+      render: (value, row) => (
         <div>
-          <p className="font-medium text-white">{value}</p>
+          <p className="text-sm text-white/80">Global</p>
         </div>
       )
     },
@@ -125,24 +155,11 @@ const JugadoresList = () => {
         <div className="text-sm space-y-1">
           <div className="flex items-center space-x-2">
             <Target className="w-3 h-3 text-neon-green" />
-            <span className="text-white/80">{row.goals} goles</span>
+            <span className="text-white/80">{row.goles || 0} goles</span>
           </div>
           <div className="flex items-center space-x-2">
             <Trophy className="w-3 h-3 text-electric-blue" />
-            <span className="text-white/80">{row.assists} asist.</span>
-          </div>
-        </div>
-      )
-    },
-    {
-      key: 'matches',
-      title: 'Partidos',
-      render: (value) => (
-        <div className="text-sm">
-          <p className="font-medium text-white">{value}</p>
-          <div className="flex space-x-1 mt-1">
-            <span className="text-xs px-1.5 py-0.5 bg-yellow-500/20 text-yellow-400 rounded">{row.yellowCards}A</span>
-            <span className="text-xs px-1.5 py-0.5 bg-red-500/20 text-red-400 rounded">{row.redCards}R</span>
+            <span className="text-white/80">{row.asistencias || 0} asist.</span>
           </div>
         </div>
       )
@@ -150,7 +167,7 @@ const JugadoresList = () => {
     {
       key: 'status',
       title: 'Estado',
-      render: (value) => <StatusBadge status={value} />
+      render: (value, row) => <StatusBadge status={row.activo ? 'active' : 'inactive'} />
     }
   ]
 
@@ -159,14 +176,14 @@ const JugadoresList = () => {
       icon: Eye,
       label: 'Ver detalles',
       onClick: (player) => {
-        window.location.href = `/jugadores/${player.id}`
+        navigate(`/jugadores/${player.id}`)
       }
     },
     {
       icon: Edit,
       label: 'Editar',
       onClick: (player) => {
-        console.log('Editar jugador:', player)
+        navigate(`/jugadores/editar/${player.id}`)
       }
     },
     {
@@ -180,22 +197,28 @@ const JugadoresList = () => {
     }
   ]
 
-  const handleDeletePlayer = () => {
-    console.log('Eliminando jugador:', selectedPlayer)
-    setShowDeleteModal(false)
-    setSelectedPlayer(null)
-  }
-
   const stats = [
-    { title: 'Total Jugadores', value: '5', color: 'from-neon-green to-green-500' },
-    { title: 'Activos', value: '4', color: 'from-electric-blue to-blue-500' },
-    { title: 'Goles Totales', value: '20', color: 'from-yellow-500 to-orange-500' },
-    { title: 'Promedio Edad', value: '28', color: 'from-purple-500 to-pink-500' }
+    { 
+      title: 'Total Jugadores', 
+      value: players.length.toString(), 
+      color: 'from-neon-green to-green-500' 
+    },
+    { 
+      title: 'Activos', 
+      value: players.filter(p => p.activo).length.toString(), 
+      color: 'from-electric-blue to-blue-500' 
+    },
+    { 
+      title: 'Goles Totales', 
+      value: goleadores.reduce((sum, g) => sum + (g.goles || 0), 0).toString(), 
+      color: 'from-yellow-500 to-orange-500' 
+    },
+    { 
+      title: 'Goleadores', 
+      value: goleadores.length.toString(), 
+      color: 'from-purple-500 to-pink-500' 
+    }
   ]
-
-  const topScorers = players
-    .sort((a, b) => b.goals - a.goals)
-    .slice(0, 3)
 
   return (
     <div className="space-y-6">
@@ -216,6 +239,21 @@ const JugadoresList = () => {
           </Button>
         </Link>
       </motion.div>
+
+      {/* Error Message */}
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <Card className="border-red-500/50 bg-red-500/10">
+            <div className="flex items-center space-x-3">
+              <AlertCircle className="w-5 h-5 text-red-400" />
+              <p className="text-red-400">{error}</p>
+            </div>
+          </Card>
+        </motion.div>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -275,51 +313,132 @@ const JugadoresList = () => {
             </Card.Header>
             
             <Card.Content>
-              <Table
-                columns={columns}
-                data={filteredPlayers}
-                actions={actions}
-              />
+              {loading ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-neon-green"></div>
+                </div>
+              ) : (
+                <Table
+                  columns={columns}
+                  data={filteredPlayers}
+                  actions={actions}
+                />
+              )}
             </Card.Content>
           </Card>
         </motion.div>
 
-        {/* Top Scorers */}
+        {/* Top Scorers - Ranking de Goleadores */}
         <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.4 }}
+          className="space-y-6"
         >
           <Card>
-            <Card.Header>
-              <Card.Title>Goleadores</Card.Title>
-              <Card.Description>Mejores anotadores</Card.Description>
+            <Card.Header className="flex items-center justify-between">
+              <div>
+                <Card.Title className="flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-yellow-400" />
+                  Ranking de Goleadores
+                </Card.Title>
+                <Card.Description>Top 10 mejores anotadores</Card.Description>
+              </div>
+              <Badge variant="primary" className="text-xs">
+                {goleadores.reduce((sum, g) => sum + (g.goles || 0), 0)} goles
+              </Badge>
             </Card.Header>
             
             <Card.Content>
-              <div className="space-y-3">
-                {topScorers.map((player, index) => (
-                  <div key={player.id} className="flex items-center justify-between p-3 bg-white/5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer">
-                    <div className="flex items-center space-x-3">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${
-                        index === 0 ? 'bg-yellow-500/20 text-yellow-400' :
-                        index === 1 ? 'bg-gray-400/20 text-gray-400' :
-                        'bg-orange-600/20 text-orange-400'
-                      }`}>
-                        {index + 1}
+              <div className="space-y-2">
+                {goleadores.length > 0 ? (
+                  goleadores.map((goleador, index) => (
+                    <div 
+                      key={goleador.id || index} 
+                      className="flex items-center justify-between p-3 bg-white/5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer group"
+                      onClick={() => navigate(`/jugadores/${goleador.id}`)}
+                    >
+                      <div className="flex items-center space-x-3">
+                        {/* Posición con medallas para top 3 */}
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${
+                          index === 0 ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/50' :
+                          index === 1 ? 'bg-gray-400/20 text-gray-400 border border-gray-400/50' :
+                          index === 2 ? 'bg-orange-600/20 text-orange-400 border border-orange-600/50' :
+                          'bg-white/10 text-white/60'
+                        }`}>
+                          {index < 3 ? (
+                            <Trophy className="w-4 h-4" />
+                          ) : (
+                            index + 1
+                          )}
+                        </div>
+                        
+                        {/* Foto o inicial */}
+                        {goleador.fotoUrl ? (
+                          <img 
+                            src={goleador.fotoUrl} 
+                            alt={goleador.jugadorNombre}
+                            className="w-10 h-10 rounded-full object-cover border border-white/10"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
+                            <span className="text-white font-bold text-sm">
+                              {goleador.jugadorNombre?.charAt(0) || 'J'}
+                            </span>
+                          </div>
+                        )}
+                        
+                        {/* Nombre y equipo */}
+                        <div>
+                          <h4 className="font-medium text-white group-hover:text-neon-green transition-colors">
+                            {goleador.jugadorNombre}
+                          </h4>
+                          <p className="text-xs text-white/60">
+                            {goleador.equipoNombre}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="font-medium text-white">{player.name}</h4>
-                        <p className="text-sm text-white/60">{player.team}</p>
+                      
+                      {/* Stats de goles */}
+                      <div className="text-right">
+                        <div className="flex items-center space-x-1">
+                          <Target className="w-4 h-4 text-neon-green" />
+                          <span className="font-bold text-xl text-white">{goleador.goles || 0}</span>
+                        </div>
+                        <p className="text-xs text-white/40">
+                          {goleador.partidosJugados || 0} partidos
+                          {goleador.partidosJugados > 0 && (
+                            <span className="ml-1 text-neon-green">
+                              ({(goleador.goles / goleador.partidosJugados).toFixed(2)} x p)
+                            </span>
+                          )}
+                        </p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-bold text-neon-green">{player.goals}</p>
-                      <p className="text-xs text-white/60">goles</p>
-                    </div>
+                  ))
+                ) : (
+                  <div className="text-center py-8">
+                    <Target className="w-12 h-12 text-white/20 mx-auto mb-3" />
+                    <p className="text-white/60">No hay goleadores registrados</p>
+                    <p className="text-white/40 text-sm mt-1">
+                      Los goles se contabilizarán automáticamente
+                    </p>
                   </div>
-                ))}
+                )}
               </div>
+              
+              {/* Ver todos los goleadores */}
+              {goleadores.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <button 
+                    className="w-full flex items-center justify-center gap-2 text-sm text-white/60 hover:text-neon-green transition-colors"
+                    onClick={() => navigate('/historicos?tab=goleadores')}
+                  >
+                    Ver ranking histórico completo
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </Card.Content>
           </Card>
 
@@ -363,7 +482,7 @@ const JugadoresList = () => {
         <Modal.Body>
           <div className="space-y-4">
             <p className="text-white/80">
-              ¿Estás seguro que deseas eliminar al jugador <strong>{selectedPlayer?.name}</strong>?
+              ¿Estás seguro que deseas eliminar al jugador <strong>{selectedPlayer?.nombres} {selectedPlayer?.apellidos}</strong>?
             </p>
             <p className="text-sm text-red-400">
               Esta acción no se puede deshacer y se eliminarán todas las estadísticas asociadas.

@@ -1,63 +1,138 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { Plus, Trophy, Users, Calendar, TrendingUp, Star, Target, Activity } from 'lucide-react'
+import { Plus, Trophy, Users, Calendar, TrendingUp, Star, Target, Activity, AlertCircle } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
+import { tournamentService } from '../../services/tournamentService'
+import { teamService } from '../../services/teamService'
+import { playerService } from '../../services/playerService'
+import { matchService } from '../../services/matchService'
+import { historicalService } from '../../services/historicalService'
 
 const Dashboard = () => {
-  const stats = [
+  const [stats, setStats] = useState({
+    tournaments: { total: 0, active: 0, configuration: 0, finished: 0 },
+    teams: { total: 0 },
+    players: { total: 0 },
+    matches: { today: 0 }
+  })
+  const [recentTournaments, setRecentTournaments] = useState([])
+  const [topScorers, setTopScorers] = useState([])
+  const [recentMatches, setRecentMatches] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    loadDashboardData()
+  }, [])
+
+  const loadDashboardData = async () => {
+    try {
+      setLoading(true)
+
+      // Load all data in parallel including historical top scorers
+      const [tournaments, activeTournaments, configTournaments, teams, players, matches, historicalScorers] = await Promise.all([
+        tournamentService.getAll(),
+        tournamentService.getInProgress(),
+        tournamentService.getInConfiguration(),
+        teamService.getAll(),
+        playerService.getAll(),
+        matchService.getAll(),
+        historicalService.getTopScorers().catch(() => []) // Fallback to empty array if endpoint fails
+      ])
+
+      setStats({
+        tournaments: {
+          total: tournaments.length,
+          active: activeTournaments.length,
+          configuration: configTournaments.length,
+          finished: tournaments.filter(t => t.estado === 'FINALIZADO').length
+        },
+        teams: { total: teams.length },
+        players: { total: players.length },
+        matches: {
+          today: matches.filter(m => {
+            const matchDate = new Date(m.fechaProgramada).toDateString()
+            const today = new Date().toDateString()
+            return matchDate === today
+          }).length
+        }
+      })
+
+      // Set recent tournaments (last 3) - teams are loaded via equipoTorneo relationship
+      setRecentTournaments(tournaments.slice(0, 3).map(t => ({
+        id: t.id,
+        name: t.nombre,
+        category: t.categoria,
+        teams: t.totalEquipos || 0,
+        status: t.estado
+      })))
+
+      // Use real top scorers from historical service
+      const scorers = (historicalScorers || []).slice(0, 5).map((scorer, index) => ({
+        rank: index + 1,
+        name: scorer.jugador?.nombre || `${scorer.jugador?.nombres || ''} ${scorer.jugador?.apellidos || ''}`.trim() || 'Jugador',
+        goals: scorer.goles || 0,
+        team: scorer.equipo?.nombre || scorer.equipoNombre || 'Equipo'
+      }))
+      setTopScorers(scorers)
+
+      // Set recent matches (last 5)
+      const recentMatchesData = matches.slice(0, 5).map(m => ({
+        id: m.id,
+        home: m.equipoLocal?.nombre || 'Equipo Local',
+        away: m.equipoVisitante?.nombre || 'Equipo Visitante',
+        score: (m.golesLocal !== null && m.golesLocal !== undefined &&
+                m.golesVisitante !== null && m.golesVisitante !== undefined)
+          ? `${m.golesLocal}-${m.golesVisitante}`
+          : 'Pendiente',
+        status: m.estado.toLowerCase()
+      }))
+      setRecentMatches(recentMatchesData)
+
+      setError('')
+    } catch (error) {
+      setError('Error al cargar los datos del dashboard')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const statsCards = [
     { 
       title: 'Torneos Activos', 
-      value: '8', 
-      change: '+2', 
+      value: stats.tournaments.active.toString(), 
+      change: `+${stats.tournaments.configuration}`, 
       icon: Trophy, 
       color: 'from-neon-green to-green-500',
       path: '/torneos'
     },
     { 
       title: 'Equipos Totales', 
-      value: '24', 
-      change: '+4', 
+      value: stats.teams.total.toString(), 
+      change: '+0', 
       icon: Users, 
       color: 'from-electric-blue to-blue-500',
       path: '/equipos'
     },
     { 
       title: 'Jugadores', 
-      value: '286', 
-      change: '+12', 
+      value: stats.players.total.toString(), 
+      change: '+0', 
       icon: Target, 
       color: 'from-purple-500 to-pink-500',
       path: '/jugadores'
     },
     { 
       title: 'Partidos Hoy', 
-      value: '6', 
-      change: '+3', 
+      value: stats.matches.today.toString(), 
+      change: '+0', 
       icon: Calendar, 
       color: 'from-yellow-500 to-orange-500',
       path: '/partidos'
     }
-  ]
-
-  const recentTournaments = [
-    { id: 1, name: 'Copa Elite 2024', category: 'Fútbol 11', teams: 8, status: 'active' },
-    { id: 2, name: 'Liga Juvenil', category: 'Fútbol 7', teams: 12, status: 'active' },
-    { id: 3, name: 'Torneo Rápido', category: 'Futsal', teams: 6, status: 'pending' },
-  ]
-
-  const topScorers = [
-    { rank: 1, name: 'Carlos Rodríguez', goals: 12, team: 'FC Elite' },
-    { rank: 2, name: 'Diego Martínez', goals: 10, team: 'Real FC' },
-    { rank: 3, name: 'Juan García', goals: 8, team: 'Atlético Junior' },
-  ]
-
-  const recentMatches = [
-    { id: 1, home: 'FC Elite', away: 'Real FC', score: '2-1', status: 'finalizado' },
-    { id: 2, home: 'Atlético Junior', away: 'Deportivo Cali', score: '0-0', status: 'en-juego' },
-    { id: 3, home: 'Millonarios', away: 'Nacional', score: '3-2', status: 'finalizado' },
   ]
 
   return (
@@ -80,9 +155,41 @@ const Dashboard = () => {
         </Link>
       </motion.div>
 
+      {/* Error Message */}
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <Card className="border-red-500/50 bg-red-500/10">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <AlertCircle className="w-5 h-5 text-red-400" />
+                <p className="text-red-400">{error}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={loadDashboardData}>
+                Reintentar
+              </Button>
+            </div>
+          </Card>
+        </motion.div>
+      )}
+
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {stats.map((stat, index) => {
+        {loading ? (
+          // Loading skeleton
+          [1, 2, 3, 4].map((index) => (
+            <div key={index} className="glass-card p-6">
+              <div className="animate-pulse">
+                <div className="w-12 h-12 bg-gray-600 rounded-xl mb-4"></div>
+                <div className="h-8 bg-gray-600 rounded mb-2"></div>
+                <div className="h-4 bg-gray-600 rounded w-3/4"></div>
+              </div>
+            </div>
+          ))
+        ) : (
+          statsCards.map((stat, index) => {
           const Icon = stat.icon
           return (
             <motion.div
@@ -106,9 +213,10 @@ const Dashboard = () => {
                   <p className="text-white/60 text-sm">{stat.title}</p>
                 </Card>
               </Link>
-            </motion.div>
-          )
-        })}
+              </motion.div>
+            )
+          })
+        )}
       </div>
 
       {/* Main Content Grid */}
@@ -292,6 +400,9 @@ const Dashboard = () => {
 
 const StatusBadge = ({ status }) => {
   const statusConfig = {
+    CONFIGURACION: { variant: 'warning', label: 'Configuración' },
+    EN_CURSO: { variant: 'success', label: 'En Curso' },
+    FINALIZADO: { variant: 'info', label: 'Finalizado' },
     active: { variant: 'success', label: 'Activo' },
     pending: { variant: 'warning', label: 'Pendiente' },
     'en-juego': { variant: 'neon', label: 'En Juego' },

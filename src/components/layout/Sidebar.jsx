@@ -8,6 +8,8 @@ import {
   User,
   Calendar,
   History,
+  Settings,
+  BarChart3,
   Menu,
   X
 } from 'lucide-react'
@@ -20,11 +22,19 @@ const menuItems = [
   { icon: User, label: 'Jugadores', path: '/jugadores' },
   { icon: Calendar, label: 'Partidos', path: '/partidos' },
   { icon: History, label: 'Históricos', path: '/historicos' },
+  { icon: Settings, label: 'Administración', path: '/admin' },
 ]
 
 const Sidebar = () => {
   const location = useLocation()
   const { isSidebarOpen, toggleSidebar } = useUIStore()
+  const [isDesktop, setIsDesktop] = React.useState(window.innerWidth >= 1024)
+
+  React.useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1024)
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
 
   return (
     <>
@@ -40,7 +50,7 @@ const Sidebar = () => {
       <motion.aside
         initial={false}
         animate={{
-          x: isSidebarOpen ? 0 : -280,
+          x: isDesktop ? 0 : (isSidebarOpen ? 0 : -280),
           transition: { type: 'spring', stiffness: 300, damping: 30 }
         }}
         className="fixed left-0 top-0 h-full w-64 glass-card z-50 lg:translate-x-0 lg:static lg:z-0"
@@ -69,7 +79,8 @@ const Sidebar = () => {
             <ul className="space-y-2">
               {menuItems.map((item, index) => {
                 const Icon = item.icon
-                const isActive = location.pathname === item.path
+                // Usar startsWith para mantener activo en subrutas (/torneos/crear, /torneos/editar/2)
+                const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
 
                 return (
                   <motion.li

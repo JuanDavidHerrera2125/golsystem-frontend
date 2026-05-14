@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Calendar, MapPin, Clock, Edit, Target, Trophy, Users, Activity, Pause, Play } from 'lucide-react'
@@ -6,81 +6,119 @@ import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
 import Tabs from '../../components/ui/Tabs'
+import LineupField from '../../components/shared/LineupField'
+import { matchService } from '../../services/matchService'
 
 const PartidoDetail = () => {
   const { id } = useParams()
   const [activeTab, setActiveTab] = useState(0)
   const [isLive, setIsLive] = useState(false)
+  const [match, setMatch] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
-  // Mock data - en producción vendría de la API
-  const match = {
-    id: parseInt(id),
-    home: 'FC Elite',
-    away: 'Real FC',
-    score: '2-1',
-    date: '2024-03-15',
-    time: '15:00',
-    tournament: 'Copa Elite 2024',
-    phase: 'Fase de Grupos',
-    status: 'en-juego',
-    stadium: 'Estadio El Campín',
-    minute: 35,
-    homeGoals: 2,
-    awayGoals: 1,
-    possession: { home: 58, away: 42 },
-    shots: { home: 12, away: 8 },
-    shotsOnTarget: { home: 6, away: 3 },
-    corners: { home: 4, away: 2 },
-    fouls: { home: 8, away: 10 },
-    yellowCards: { home: 2, away: 3 },
-    redCards: { home: 0, away: 0 }
+  useEffect(() => {
+    if (id === 'preview') {
+      // Mock Data for UI Preview when DB is empty
+      setMatch({
+        id: 'preview',
+        home: 'Equipo Local (Preview)',
+        away: 'Equipo Visitante (Preview)',
+        tourneo: { nombre: 'Torneo de Exhibición' },
+        tournament: 'Torneo de Exhibición',
+        stadium: 'Estadio Principal',
+        date: new Date().toLocaleDateString(),
+        time: '20:00',
+        status: 'en-juego',
+        estado: 'EN_CURSO',
+        homeGoals: 2,
+        awayGoals: 1,
+        golesLocal: 2,
+        golesVisitante: 1,
+        minute: 65,
+        alineaciones: null, // Will trigger our amazing fallback LineupField
+        eventos: [
+          { id: 1, type: 'goal', minute: 15, team: 'home', description: '¡Golazo desde fuera del área!' },
+          { id: 2, type: 'yellow-card', minute: 32, team: 'away', description: 'Falta táctica en el mediocampo' },
+          { id: 3, type: 'goal', minute: 45, team: 'home', description: 'Gol de penal justo antes del descanso' },
+          { id: 4, type: 'goal', minute: 60, team: 'away', description: 'Descuento con un remate de cabeza' }
+        ]
+      })
+      setLoading(false)
+      return
+    }
+
+    const fetchMatch = async () => {
+      try {
+        setLoading(true)
+        const data = await matchService.getById(id)
+        setMatch(data)
+      } catch (err) {
+        setError('Error al cargar los datos del partido')
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchMatch()
+  }, [id])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-white">Cargando...</div>
+      </div>
+    )
   }
 
-  const events = [
-    { id: 1, minute: 23, team: 'home', type: 'goal', player: 'Carlos Rodríguez', description: 'Gol de Carlos Rodríguez' },
-    { id: 2, minute: 35, team: 'home', type: 'yellow-card', player: 'Diego Martínez', description: 'Tarjeta amarilla para Diego Martínez' },
-    { id: 3, minute: 45, team: 'away', type: 'goal', player: 'Juan García', description: 'Gol de Juan García' },
-    { id: 4, minute: 67, team: 'home', type: 'goal', player: 'Diego Martínez', description: 'Gol de Diego Martínez' },
-    { id: 5, minute: 70, team: 'away', type: 'yellow-card', player: 'Pedro López', description: 'Tarjeta amarilla para Pedro López' }
-  ]
+  if (error || !match) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-red-400">{error || 'Partido no encontrado'}</div>
+      </div>
+    )
+  }
 
-  const lineup = {
+  const events = match.eventos || []
+  // Fallback to a mock lineup if the backend does not send 'alineaciones' yet, showcasing the UI
+  const lineup = match.alineaciones && match.alineaciones.home.length > 0 ? match.alineaciones : {
     home: [
-      { number: 1, name: 'Pedro López', position: 'POR' },
-      { number: 2, name: 'Luis Hernández', position: 'DEF' },
-      { number: 3, name: 'Carlos Silva', position: 'DEF' },
-      { number: 4, name: 'Juan García', position: 'DEF' },
-      { number: 5, name: 'Miguel Ángel', position: 'MED' },
-      { number: 6, name: 'Diego Martínez', position: 'MED' },
-      { number: 7, name: 'Roberto Silva', position: 'MED' },
-      { number: 8, name: 'Andrés Torres', position: 'MED' },
-      { number: 9, name: 'Luis Fernando', position: 'DEL' },
-      { number: 10, name: 'Carlos Rodríguez', position: 'DEL' },
-      { number: 11, name: 'Javier Pérez', position: 'DEL' }
+      { number: 1, name: 'Portero Local', position: 'POR' },
+      { number: 2, name: 'Lateral Der.', position: 'DEF-R' },
+      { number: 3, name: 'Central Der.', position: 'DEF-RC' },
+      { number: 4, name: 'Central Izq.', position: 'DEF-LC' },
+      { number: 5, name: 'Lateral Izq.', position: 'DEF-L' },
+      { number: 6, name: 'Medio Der.', position: 'MED-R' },
+      { number: 8, name: 'Volante Cen.', position: 'MED-C' },
+      { number: 10, name: 'Medio Izq.', position: 'MED-L' },
+      { number: 7, name: 'Extremo Der.', position: 'DEL-R' },
+      { number: 9, name: 'Delantero', position: 'DEL-C' },
+      { number: 11, name: 'Extremo Izq.', position: 'DEL-L' },
+      { number: 12, name: 'Suplente 1', position: 'POR', isSub: true },
+      { number: 13, name: 'Suplente 2', position: 'DEF', isSub: true }
     ],
     away: [
-      { number: 1, name: 'Antonio Gómez', position: 'POR' },
-      { number: 2, name: 'Felipe Rodríguez', position: 'DEF' },
-      { number: 3, name: 'Manuel Torres', position: 'DEF' },
-      { number: 4, name: 'Santiago López', position: 'DEF' },
-      { number: 5, name: 'Diego Hernández', position: 'MED' },
-      { number: 6, name: 'Carlos Martínez', position: 'MED' },
-      { number: 7, name: 'Juan Silva', position: 'MED' },
-      { number: 8, name: 'Pedro García', position: 'MED' },
-      { number: 9, name: 'Luis Martínez', position: 'DEL' },
-      { number: 10, name: 'Andrés García', position: 'DEL' },
-      { number: 11, name: 'Felipe Torres', position: 'DEL' }
+      { number: 1, name: 'Portero Visita', position: 'POR' },
+      { number: 2, name: 'Lateral Der.', position: 'DEF-R' },
+      { number: 3, name: 'Central Der.', position: 'DEF-RC' },
+      { number: 4, name: 'Central Izq.', position: 'DEF-LC' },
+      { number: 5, name: 'Lateral Izq.', position: 'DEF-L' },
+      { number: 6, name: 'Medio Der.', position: 'MED-R' },
+      { number: 8, name: 'Volante Cen.', position: 'MED-C' },
+      { number: 10, name: 'Medio Izq.', position: 'MED-L' },
+      { number: 7, name: 'Extremo Der.', position: 'DEL-R' },
+      { number: 9, name: 'Delantero', position: 'DEL-C' },
+      { number: 11, name: 'Extremo Izq.', position: 'DEL-L' },
+      { number: 12, name: 'Suplente 1', position: 'POR', isSub: true },
+      { number: 13, name: 'Suplente 2', position: 'DEF', isSub: true }
     ]
   }
-
-  const statistics = [
-    { label: 'Posesión', home: match.possession.home, away: match.possession.away, type: 'percentage' },
-    { label: 'Tiros', home: match.shots.home, away: match.shots.away, type: 'number' },
-    { label: 'Tiros al Arco', home: match.shotsOnTarget.home, away: match.shotsOnTarget.away, type: 'number' },
-    { label: 'Corners', home: match.corners.home, away: match.corners.away, type: 'number' },
-    { label: 'Faltas', home: match.fouls.home, away: match.fouls.away, type: 'number' },
-    { label: 'Tarjetas Amarillas', home: match.yellowCards.home, away: match.yellowCards.away, type: 'number' },
-    { label: 'Tarjetas Rojas', home: match.redCards.home, away: match.redCards.away, type: 'number' }
+  const statistics = match.estadisticas || [
+    { label: 'Posesión', home: 55, away: 45 },
+    { label: 'Tiros a puerta', home: 7, away: 4 },
+    { label: 'Tiros totales', home: 12, away: 9 },
+    { label: 'Faltas', home: 14, away: 11 },
+    { label: 'Tarjetas Amarillas', home: 2, away: 3 },
   ]
 
   const tabs = [
@@ -110,13 +148,15 @@ const PartidoDetail = () => {
                 
                 <div className="flex items-center justify-between">
                   <div className="text-right flex-1">
-                    <p className="font-bold text-2xl text-white">{match.home}</p>
+                    <p className="font-bold text-2xl text-white">{match.equipoLocal?.nombre || match.home || 'Local'}</p>
                   </div>
                   <div className="px-8">
-                    <p className="font-bold text-5xl text-neon-green">{match.score}</p>
+                    <p className="font-bold text-5xl text-neon-green">
+                      {match.golesLocal !== undefined ? `${match.golesLocal} - ${match.golesVisitante}` : (match.score || '0 - 0')}
+                    </p>
                   </div>
                   <div className="text-left flex-1">
-                    <p className="font-bold text-2xl text-white">{match.away}</p>
+                    <p className="font-bold text-2xl text-white">{match.equipoVisitante?.nombre || match.away || 'Visitante'}</p>
                   </div>
                 </div>
                 
@@ -208,56 +248,72 @@ const PartidoDetail = () => {
               </Button>
             </div>
             
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Home Team */}
-              <Card>
-                <Card.Header>
-                  <Card.Title>{match.home}</Card.Title>
-                  <Card.Description>Alineación titular</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                  <div className="space-y-2">
-                    {lineup.home.map((player) => (
-                      <div key={player.number} className="flex items-center justify-between p-2 bg-white/5 rounded-lg">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-8 h-8 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
-                            <span className="text-white font-bold text-xs">{player.number}</span>
-                          </div>
-                          <div>
-                            <p className="font-medium text-white text-sm">{player.name}</p>
-                            <p className="text-xs text-white/60">{player.position}</p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Card.Content>
+            <div className="flex flex-col items-center">
+              <Card className="w-full max-w-4xl p-6 bg-gradient-to-br from-green-900/20 to-black border-2 border-white/10 relative overflow-hidden">
+                <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+                <div className="relative z-10">
+                  <LineupField 
+                    homeTeam={match.home} 
+                    awayTeam={match.away} 
+                    homeLineup={lineup.home} 
+                    awayLineup={lineup.away} 
+                    compact={false}
+                  />
+                </div>
               </Card>
+              
+              <div className="w-full max-w-4xl mt-6">
+                <h4 className="text-lg font-bold text-white mb-4">Banquillo de suplentes</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Home Bench */}
+                  <Card>
+                    <Card.Header>
+                      <Card.Title className="text-neon-green">{match.home} (Suplentes)</Card.Title>
+                    </Card.Header>
+                    <Card.Content>
+                      <div className="space-y-2">
+                        {lineup.home.filter?.(p => p.isSub)?.map((player) => (
+                          <div key={player.number} className="flex items-center justify-between p-2 bg-white/5 rounded-lg border border-white/5">
+                            <div className="flex items-center space-x-3">
+                              <div className="w-8 h-8 flex items-center justify-center font-bold text-xs text-white/50 border border-white/20 rounded-full">
+                                {player.number}
+                              </div>
+                              <div>
+                                <p className="font-medium text-white/80 text-sm">{player.name || 'Suplente'}</p>
+                                <p className="text-xs text-white/50">{player.position}</p>
+                              </div>
+                            </div>
+                          </div>
+                        )) || <p className="text-white/40 text-sm italic">Sin suplentes registrados</p>}
+                      </div>
+                    </Card.Content>
+                  </Card>
 
-              {/* Away Team */}
-              <Card>
-                <Card.Header>
-                  <Card.Title>{match.away}</Card.Title>
-                  <Card.Description>Alineación titular</Card.Description>
-                </Card.Header>
-                <Card.Content>
-                  <div className="space-y-2">
-                    {lineup.away.map((player) => (
-                      <div key={player.number} className="flex items-center justify-between p-2 bg-white/5 rounded-lg">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-8 h-8 bg-gradient-to-br from-electric-blue to-blue-500 rounded-full flex items-center justify-center">
-                            <span className="text-white font-bold text-xs">{player.number}</span>
+                  {/* Away Bench */}
+                  <Card>
+                    <Card.Header>
+                      <Card.Title className="text-electric-blue">{match.away} (Suplentes)</Card.Title>
+                    </Card.Header>
+                    <Card.Content>
+                      <div className="space-y-2">
+                        {lineup.away.filter?.(p => p.isSub)?.map((player) => (
+                          <div key={player.number} className="flex items-center justify-between p-2 bg-white/5 rounded-lg border border-white/5">
+                            <div className="flex items-center space-x-3">
+                              <div className="w-8 h-8 flex items-center justify-center font-bold text-xs text-white/50 border border-white/20 rounded-full">
+                                {player.number}
+                              </div>
+                              <div>
+                                <p className="font-medium text-white/80 text-sm">{player.name || 'Suplente'}</p>
+                                <p className="text-xs text-white/50">{player.position}</p>
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <p className="font-medium text-white text-sm">{player.name}</p>
-                            <p className="text-xs text-white/60">{player.position}</p>
-                          </div>
-                        </div>
+                        )) || <p className="text-white/40 text-sm italic">Sin suplentes registrados</p>}
                       </div>
-                    ))}
-                  </div>
-                </Card.Content>
-              </Card>
+                    </Card.Content>
+                  </Card>
+                </div>
+              </div>
             </div>
           </div>
         </Tabs.Panel>
@@ -329,17 +385,19 @@ const PartidoDetail = () => {
             </Button>
           </Link>
           <div>
-            <h1 className="text-3xl font-bold text-white mb-2">{match.home} vs {match.away}</h1>
+            <h1 className="text-3xl font-bold text-white mb-2">
+              {match.equipoLocal?.nombre || match.home || 'Local'} vs {match.equipoVisitante?.nombre || match.away || 'Visitante'}
+            </h1>
             <div className="flex items-center space-x-4">
-              <StatusBadge status={match.status} />
-              <span className="text-white/60 text-sm">{match.tournament}</span>
+              <StatusBadge status={match.estado?.toLowerCase() || match.status || 'programado'} />
+              <span className="text-white/60 text-sm">{match.torneo?.nombre || match.tournament || 'Torneo'}</span>
               <span className="text-white/60 text-sm flex items-center">
                 <Calendar className="w-4 h-4 mr-1" />
-                {match.date} · {match.time}
+                {match.fecha ? new Date(match.fecha).toLocaleString() : (match.date ? `${match.date} · ${match.time}` : 'Fecha no definida')}
               </span>
               <span className="text-white/60 text-sm flex items-center">
                 <MapPin className="w-4 h-4 mr-1" />
-                {match.stadium}
+                {match.stadium || 'Estadio Principal'}
               </span>
             </div>
           </div>
@@ -349,7 +407,7 @@ const PartidoDetail = () => {
           <Button variant="outline" icon={Edit}>
             Editar Partido
           </Button>
-          {match.status === 'en-juego' && (
+          {(match.estado === 'EN_CURSO' || match.status === 'en-juego') && (
             <Button icon={Pause}>
               Finalizar Partido
             </Button>
@@ -369,7 +427,7 @@ const PartidoDetail = () => {
             <div className="w-12 h-12 bg-gradient-to-br from-neon-green to-green-500 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Target className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">{match.homeGoals}</h3>
+            <h3 className="text-2xl font-bold text-white mb-1">{match.golesLocal ?? match.homeGoals ?? 0}</h3>
             <p className="text-white/60 text-sm">Goles Local</p>
           </div>
         </Card>
@@ -379,7 +437,7 @@ const PartidoDetail = () => {
             <div className="w-12 h-12 bg-gradient-to-br from-electric-blue to-blue-500 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Target className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">{match.awayGoals}</h3>
+            <h3 className="text-2xl font-bold text-white mb-1">{match.golesVisitante ?? match.awayGoals ?? 0}</h3>
             <p className="text-white/60 text-sm">Goles Visita</p>
           </div>
         </Card>

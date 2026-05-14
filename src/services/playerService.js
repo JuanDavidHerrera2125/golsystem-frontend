@@ -1,57 +1,52 @@
 import api from './api'
 
+/**
+ * Servicio para gestión de jugadores
+ */
+
 export const playerService = {
+  // Obtener jugadores por equipo
+  getByEquipo: async (equipoId) => {
+    const response = await api.get(`/jugadores/equipo/${equipoId}`)
+    return response.data
+  },
+
+
   // Obtener todos los jugadores
   getAll: async () => {
-    const response = await api.get('/players')
+    const response = await api.get('/jugadores')
     return response.data
   },
 
   // Obtener jugador por ID
-  getById: async (id) => {
-    const response = await api.get(`/players/${id}`)
+  getById: async (jugadorId) => {
+    const response = await api.get(`/jugadores/${jugadorId}`)
     return response.data
   },
 
-  // Crear nuevo jugador
-  create: async (playerData) => {
-    const response = await api.post('/players', playerData)
+  // Crear jugador
+  create: async (jugadorData) => {
+    const response = await api.post('/jugadores', jugadorData)
     return response.data
   },
 
   // Actualizar jugador
-  update: async (id, playerData) => {
-    const response = await api.put(`/players/${id}`, playerData)
+  update: async (jugadorId, jugadorData) => {
+    const response = await api.put(`/jugadores/${jugadorId}`, jugadorData)
     return response.data
   },
 
   // Eliminar jugador
-  delete: async (id) => {
-    const response = await api.delete(`/players/${id}`)
+  delete: async (jugadorId) => {
+    const response = await api.delete(`/jugadores/${jugadorId}`)
     return response.data
   },
 
-  // Obtener estadísticas de un jugador
-  getStatistics: async (playerId) => {
-    const response = await api.get(`/players/${playerId}/statistics`)
-    return response.data
-  },
-
-  // Obtener partidos de un jugador
-  getMatches: async (playerId) => {
-    const response = await api.get(`/players/${playerId}/matches`)
-    return response.data
-  },
-
-  // Obtener historial de transferencias
-  getTransferHistory: async (playerId) => {
-    const response = await api.get(`/players/${playerId}/transfers`)
-    return response.data
-  },
-
-  // Transferir jugador a otro equipo
-  transfer: async (playerId, newTeamId) => {
-    const response = await api.post(`/players/${playerId}/transfer`, { newTeamId })
+  // Buscar jugadores
+  search: async (query) => {
+    const response = await api.get(`/jugadores/search?query=${query}`)
     return response.data
   }
 }
+
+export default playerService

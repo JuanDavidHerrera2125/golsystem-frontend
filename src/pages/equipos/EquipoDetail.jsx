@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, Users, User, MapPin, Calendar, Trophy, Edit, Plus, Mail, Phone, Shield } from 'lucide-react'
@@ -6,60 +6,74 @@ import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
 import Tabs from '../../components/ui/Tabs'
+import { teamService } from '../../services/teamService'
+import { playerService } from '../../services/playerService'
 
 const EquipoDetail = () => {
   const { id } = useParams()
   const [activeTab, setActiveTab] = useState(0)
+  const [team, setTeam] = useState(null)
+  const [players, setPlayers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
-  // Mock data - en producción vendría de la API
-  const team = {
-    id: parseInt(id),
-    name: 'FC Elite',
-    description: 'Equipo profesional con gran trayectoria en torneos locales',
-    captain: 'Carlos Rodríguez',
-    city: 'Bogotá',
-    founded: '2020',
-    maxPlayers: 16,
-    homeStadium: 'Estadio El Campín',
-    colors: 'Azul y Blanco',
-    achievements: 'Copa Elite 2023, Liga Juvenil 2022',
-    status: 'active',
-    tournaments: 2,
-    wins: 8,
-    losses: 2,
-    draws: 0,
-    points: 24
+  useEffect(() => {
+    const fetchTeam = async () => {
+      try {
+        setLoading(true)
+        const data = await teamService.getById(id)
+        setTeam(data)
+        
+        // Cargar jugadores del equipo explícitamente
+        try {
+          console.log('[EquipoDetail] Cargando jugadores para equipo:', id)
+          const jugadoresData = await playerService.getByEquipo(id)
+          console.log('[EquipoDetail] Jugadores recibidos:', jugadoresData)
+          console.log('[EquipoDetail] Tipo de datos:', typeof jugadoresData)
+          if (Array.isArray(jugadoresData)) {
+            console.log('[EquipoDetail] Es array, cantidad:', jugadoresData.length)
+            setPlayers(jugadoresData)
+          } else if (jugadoresData && Array.isArray(jugadoresData.content)) {
+            console.log('[EquipoDetail] Es página, cantidad:', jugadoresData.content.length)
+            setPlayers(jugadoresData.content)
+          } else {
+            console.warn('[EquipoDetail] Formato inesperado, usando []')
+            setPlayers([])
+          }
+        } catch (jugadorErr) {
+          console.error('[EquipoDetail] Error cargando jugadores:', jugadorErr)
+          console.error('[EquipoDetail] Error response:', jugadorErr.response)
+          setPlayers([])
+        }
+      } catch (err) {
+        setError('Error al cargar los datos del equipo')
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchTeam()
+  }, [id])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-white">Cargando...</div>
+      </div>
+    )
   }
 
-  const players = [
-    { id: 1, name: 'Carlos Rodríguez', position: 'Delantero', number: 10, age: 25, goals: 12, assists: 5 },
-    { id: 2, name: 'Diego Martínez', position: 'Centrocampista', number: 8, age: 28, goals: 5, assists: 8 },
-    { id: 3, name: 'Juan García', position: 'Defensa', number: 4, age: 30, goals: 2, assists: 3 },
-    { id: 4, name: 'Pedro López', position: 'Portero', number: 1, age: 32, goals: 0, assists: 0 },
-    { id: 5, name: 'Luis Hernández', position: 'Defensa', number: 2, age: 27, goals: 1, assists: 2 },
-    { id: 6, name: 'Miguel Ángel', position: 'Centrocampista', number: 6, age: 26, goals: 3, assists: 6 },
-    { id: 7, name: 'Andrés Torres', position: 'Delantero', number: 9, age: 24, goals: 8, assists: 4 },
-    { id: 8, name: 'Roberto Silva', position: 'Centrocampista', number: 7, age: 29, goals: 4, assists: 7 },
-  ]
-
-  const matches = [
-    { id: 1, opponent: 'Real FC', result: 'Victoria', score: '2-1', date: '2024-03-15', tournament: 'Copa Elite 2024' },
-    { id: 2, opponent: 'Atlético Junior', result: 'Victoria', score: '3-0', date: '2024-03-10', tournament: 'Copa Elite 2024' },
-    { id: 3, opponent: 'Deportivo Cali', result: 'Derrota', score: '1-2', date: '2024-03-05', tournament: 'Copa Elite 2024' },
-    { id: 4, opponent: 'Millonarios', result: 'Victoria', score: '4-2', date: '2024-02-28', tournament: 'Liga Juvenil' },
-  ]
-
-  const statistics = {
-    totalMatches: 10,
-    wins: 8,
-    draws: 0,
-    losses: 2,
-    goalsFor: 24,
-    goalsAgainst: 8,
-    cleanSheets: 3,
-    yellowCards: 12,
-    redCards: 1
+  if (error || !team) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-red-400">{error || 'Equipo no encontrado'}</div>
+      </div>
+    )
   }
+
+  // Los jugadores ahora se cargan explícitamente via playerService
+  const matches = [] // Would need to load from matchService
+  const statistics = {} // Would need to load from statistics endpoint
 
   const tabs = [
     {
@@ -74,27 +88,16 @@ const EquipoDetail = () => {
               <Card.Content>
                 <div className="space-y-4">
                   <div>
-                    <p className="text-sm text-white/60">Descripción</p>
-                    <p className="text-white/80">{team.description}</p>
+                    <p className="text-sm text-white/60">Código del Equipo</p>
+                    <p className="font-medium text-white">{team.codigoEquipo}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-white/60">Ciudad</p>
-                    <p className="font-medium text-white flex items-center">
-                      <MapPin className="w-4 h-4 mr-2" />
-                      {team.city}
-                    </p>
+                    <p className="text-sm text-white/60">Nombre</p>
+                    <p className="font-medium text-white">{team.nombre}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-white/60">Estadio Local</p>
-                    <p className="font-medium text-white">{team.homeStadium}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-white/60">Colores</p>
-                    <div className="flex items-center space-x-2">
-                      <div className="w-6 h-6 bg-blue-500 rounded"></div>
-                      <div className="w-6 h-6 bg-white rounded"></div>
-                      <span className="text-white/80">{team.colors}</span>
-                    </div>
+                    <p className="text-sm text-white/60">Estado</p>
+                    <StatusBadge status={team.activo ? 'active' : 'inactive'} />
                   </div>
                 </div>
               </Card.Content>
@@ -107,24 +110,12 @@ const EquipoDetail = () => {
               <Card.Content>
                 <div className="space-y-4">
                   <div className="flex justify-between">
-                    <span className="text-white/60">Capitán</span>
-                    <span className="font-medium text-white">{team.captain}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/60">Año de Fundación</span>
-                    <span className="font-medium text-white">{team.founded}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/60">Jugadores Máximos</span>
-                    <span className="font-medium text-white">{team.maxPlayers}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/60">Jugadores Actuales</span>
+                    <span className="text-white/60">Jugadores Registrados</span>
                     <span className="font-medium text-white">{players.length}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-white/60">Estado</span>
-                    <StatusBadge status={team.status} />
+                    <StatusBadge status={team.activo ? 'active' : 'inactive'} />
                   </div>
                 </div>
               </Card.Content>
@@ -133,16 +124,14 @@ const EquipoDetail = () => {
 
           <Card className="mt-6">
             <Card.Header>
-              <Card.Title>Logros y Títulos</Card.Title>
+              <Card.Title>Información Adicional</Card.Title>
             </Card.Header>
             <Card.Content>
               <div className="space-y-3">
-                {team.achievements.split(', ').map((achievement, index) => (
-                  <div key={index} className="flex items-center space-x-3 p-3 bg-white/5 rounded-lg">
-                    <Trophy className="w-5 h-5 text-yellow-400" />
-                    <span className="text-white/80">{achievement}</span>
-                  </div>
-                ))}
+                <div className="flex items-center space-x-3 p-3 bg-white/5 rounded-lg">
+                  <Trophy className="w-5 h-5 text-yellow-400" />
+                  <span className="text-white/80">Las estadísticas y logros estarán disponibles cuando el equipo participe en torneos</span>
+                </div>
               </div>
             </Card.Content>
           </Card>
@@ -162,36 +151,38 @@ const EquipoDetail = () => {
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {players.map((player) => (
+              {players.length > 0 ? players.map((player) => (
                 <Card key={player.id} className="hover:bg-white/5 transition-colors cursor-pointer">
                   <div className="p-4">
                     <div className="flex items-center space-x-3 mb-3">
                       <div className="w-12 h-12 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
-                        <span className="text-white font-bold">{player.number}</span>
+                        <span className="text-white font-bold">{player.numeroCamiseta}</span>
                       </div>
                       <div>
-                        <h4 className="font-medium text-white">{player.name}</h4>
-                        <p className="text-sm text-white/60">{player.position}</p>
+                        <h4 className="font-medium text-white">{player.nombres} {player.apellidos}</h4>
+                        <p className="text-sm text-white/60 capitalize">{player.posicion}</p>
                       </div>
                     </div>
                     
                     <div className="space-y-2">
                       <div className="flex justify-between text-sm">
                         <span className="text-white/60">Edad</span>
-                        <span className="text-white">{player.age} años</span>
+                        <span className="text-white">{player.edad} años</span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-white/60">Goles</span>
-                        <span className="text-neon-green font-medium">{player.goals}</span>
-                      </div>
-                      <div className="flex justify-between text-sm">
-                        <span className="text-white/60">Asistencias</span>
-                        <span className="text-electric-blue font-medium">{player.assists}</span>
+                        <span className="text-white/60">Estado</span>
+                        <span className={player.activo ? 'text-green-400' : 'text-gray-400'}>{player.activo ? 'Activo' : 'Inactivo'}</span>
                       </div>
                     </div>
                   </div>
                 </Card>
-              ))}
+              )) : (
+                <Card className="col-span-full">
+                  <div className="p-8 text-center">
+                    <p className="text-white/60">No hay jugadores registrados en este equipo</p>
+                  </div>
+                </Card>
+              )}
             </div>
           </div>
         </Tabs.Panel>
@@ -210,46 +201,24 @@ const EquipoDetail = () => {
             </div>
             
             <div className="space-y-4">
-              {matches.map((match) => (
+              {matches.length > 0 ? matches.map((match) => (
                 <Card key={match.id} className="hover:bg-white/5 transition-colors cursor-pointer">
                   <div className="p-4">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className={`w-3 h-3 rounded-full ${
-                          match.result === 'Victoria' ? 'bg-green-500' : 
-                          match.result === 'Derrota' ? 'bg-red-500' : 
-                          'bg-yellow-500'
-                        }`}></div>
-                        <div>
-                          <p className="font-medium text-white">{team.name} vs {match.opponent}</p>
-                          <p className="text-sm text-white/60">{match.tournament}</p>
-                        </div>
-                      </div>
-                      
-                      <div className="flex items-center space-x-4">
-                        <div className="text-right">
-                          <p className={`font-bold text-lg ${
-                            match.result === 'Victoria' ? 'text-green-400' : 
-                            match.result === 'Derrota' ? 'text-red-400' : 
-                            'text-yellow-400'
-                          }`}>
-                            {match.score}
-                          </p>
-                          <p className="text-xs text-white/60">{match.date}</p>
-                        </div>
-                        
-                        <Badge variant={
-                          match.result === 'Victoria' ? 'success' : 
-                          match.result === 'Derrota' ? 'danger' : 
-                          'warning'
-                        }>
-                          {match.result}
-                        </Badge>
+                      <div>
+                        <p className="font-medium text-white">{team.nombre}</p>
+                        <p className="text-sm text-white/60">Partido</p>
                       </div>
                     </div>
                   </div>
                 </Card>
-              ))}
+              )) : (
+                <Card>
+                  <div className="p-8 text-center">
+                    <p className="text-white/60">No hay partidos registrados para este equipo</p>
+                  </div>
+                </Card>
+              )}
             </div>
           </div>
         </Tabs.Panel>
@@ -373,28 +342,25 @@ const EquipoDetail = () => {
             </Button>
           </Link>
           <div>
-            <h1 className="text-3xl font-bold text-white mb-2">{team.name}</h1>
+            <h1 className="text-3xl font-bold text-white mb-2">{team.nombre}</h1>
             <div className="flex items-center space-x-4">
-              <StatusBadge status={team.status} />
-              <span className="text-white/60 text-sm flex items-center">
-                <MapPin className="w-4 h-4 mr-1" />
-                {team.city}
-              </span>
-              <span className="text-white/60 text-sm flex items-center">
-                <User className="w-4 h-4 mr-1" />
-                Capitán: {team.captain}
-              </span>
+              <StatusBadge status={team.activo ? 'active' : 'inactive'} />
+              <span className="text-white/60 text-sm">Código: {team.codigoEquipo}</span>
             </div>
           </div>
         </div>
         
         <div className="flex items-center space-x-3">
-          <Button variant="outline" icon={Edit}>
-            Editar
-          </Button>
-          <Button icon={Plus}>
-            Agregar Jugador
-          </Button>
+          <Link to={`/equipos/editar/${id}`}>
+            <Button variant="outline" icon={Edit}>
+              Editar
+            </Button>
+          </Link>
+          <Link to={`/equipos/${id}/jugadores/crear`}>
+            <Button icon={Plus}>
+              Agregar Jugador
+            </Button>
+          </Link>
         </div>
       </motion.div>
 
@@ -420,7 +386,7 @@ const EquipoDetail = () => {
             <div className="w-12 h-12 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Trophy className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">{team.wins}</h3>
+            <h3 className="text-2xl font-bold text-white mb-1">-</h3>
             <p className="text-white/60 text-sm">Victorias</p>
           </div>
         </Card>
@@ -430,7 +396,7 @@ const EquipoDetail = () => {
             <div className="w-12 h-12 bg-gradient-to-br from-electric-blue to-blue-500 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Calendar className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">{team.tournaments}</h3>
+            <h3 className="text-2xl font-bold text-white mb-1">-</h3>
             <p className="text-white/60 text-sm">Torneos</p>
           </div>
         </Card>
@@ -440,7 +406,7 @@ const EquipoDetail = () => {
             <div className="w-12 h-12 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-xl flex items-center justify-center mx-auto mb-4">
               <Shield className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">{team.points}</h3>
+            <h3 className="text-2xl font-bold text-white mb-1">-</h3>
             <p className="text-white/60 text-sm">Puntos</p>
           </div>
         </Card>

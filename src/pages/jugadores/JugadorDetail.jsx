@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useParams, Link } from 'react-router-dom'
 import { ArrowLeft, User, Calendar, Phone, Mail, MapPin, Target, Edit, Trophy, Activity } from 'lucide-react'
@@ -6,53 +6,50 @@ import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Badge from '../../components/ui/Badge'
 import Tabs from '../../components/ui/Tabs'
+import { playerService } from '../../services/playerService'
 
 const JugadorDetail = () => {
   const { id } = useParams()
   const [activeTab, setActiveTab] = useState(0)
+  const [player, setPlayer] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
-  // Mock data - en producción vendría de la API
-  const player = {
-    id: parseInt(id),
-    firstName: 'Carlos',
-    lastName: 'Rodríguez',
-    position: 'Delantero',
-    number: 10,
-    age: 25,
-    email: 'carlos.rodriguez@email.com',
-    phone: '3001234567',
-    city: 'Bogotá',
-    team: 'FC Elite',
-    height: '175',
-    weight: '70',
-    dominantFoot: 'derecho',
-    notes: 'Jugador rápido con gran técnica y visión de juego',
-    status: 'active',
-    joinedDate: '2023-01-15'
+  useEffect(() => {
+    const fetchPlayer = async () => {
+      try {
+        setLoading(true)
+        const data = await playerService.getById(id)
+        setPlayer(data)
+      } catch (err) {
+        setError('Error al cargar los datos del jugador')
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchPlayer()
+  }, [id])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-white">Cargando...</div>
+      </div>
+    )
   }
 
-  const statistics = {
-    matches: 15,
-    goals: 12,
-    assists: 5,
-    yellowCards: 2,
-    redCards: 0,
-    minutesPlayed: 1200,
-    averageRating: 8.5
+  if (error || !player) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-red-400">{error || 'Jugador no encontrado'}</div>
+      </div>
+    )
   }
 
-  const recentMatches = [
-    { id: 1, opponent: 'Real FC', result: 'Victoria', score: '2-1', goals: 1, assists: 0, rating: 8.5, date: '2024-03-15' },
-    { id: 2, opponent: 'Atlético Junior', result: 'Victoria', score: '3-0', goals: 2, assists: 1, rating: 9.0, date: '2024-03-10' },
-    { id: 3, opponent: 'Deportivo Cali', result: 'Derrota', score: '1-2', goals: 0, assists: 1, rating: 7.5, date: '2024-03-05' },
-    { id: 4, opponent: 'Millonarios', result: 'Victoria', score: '4-2', goals: 1, assists: 2, rating: 8.8, date: '2024-02-28' },
-  ]
-
-  const achievements = [
-    { title: 'Goleador del Mes', tournament: 'Copa Elite 2024', date: '2024-03-01' },
-    { title: 'Mejor Jugador', tournament: 'Liga Juvenil', date: '2023-12-15' },
-    { title: 'Debut Profesional', tournament: 'Copa Elite 2023', date: '2023-01-15' }
-  ]
+  const statistics = player.estadisticas || {}
+  const recentMatches = player.ultimosPartidos || []
+  const achievements = player.logros || []
 
   const tabs = [
     {
@@ -68,11 +65,11 @@ const JugadorDetail = () => {
                 <div className="space-y-4">
                   <div>
                     <p className="text-sm text-white/60">Nombre Completo</p>
-                    <p className="font-medium text-white">{player.firstName} {player.lastName}</p>
+                    <p className="font-medium text-white">{player.nombres} {player.apellidos}</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Edad</p>
-                    <p className="font-medium text-white">{player.age} años</p>
+                    <p className="font-medium text-white">{player.edad} años</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Email</p>
@@ -85,14 +82,14 @@ const JugadorDetail = () => {
                     <p className="text-sm text-white/60">Teléfono</p>
                     <p className="font-medium text-white flex items-center">
                       <Phone className="w-4 h-4 mr-2" />
-                      {player.phone}
+                      {player.telefono}
                     </p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Ciudad</p>
                     <p className="font-medium text-white flex items-center">
                       <MapPin className="w-4 h-4 mr-2" />
-                      {player.city}
+                      {player.ciudad}
                     </p>
                   </div>
                 </div>
@@ -107,26 +104,23 @@ const JugadorDetail = () => {
                 <div className="space-y-4">
                   <div>
                     <p className="text-sm text-white/60">Posición</p>
-                    <p className="font-medium text-white">{player.position}</p>
+                    <p className="font-medium text-white capitalize">{player.posicion}</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Número</p>
-                    <p className="font-medium text-white">#{player.number}</p>
+                    <p className="font-medium text-white">#{player.numeroCamiseta}</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Equipo Actual</p>
-                    <p className="font-medium text-white">{player.team}</p>
+                    <p className="font-medium text-white">{player.equipo?.nombre || 'Sin equipo'}</p>
                   </div>
                   <div>
-                    <p className="text-sm text-white/60">Fecha de Ingreso</p>
-                    <p className="font-medium text-white flex items-center">
-                      <Calendar className="w-4 h-4 mr-2" />
-                      {player.joinedDate}
-                    </p>
+                    <p className="text-sm text-white/60">Documento de Identidad</p>
+                    <p className="font-medium text-white">{player.documentoIdentidad}</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Estado</p>
-                    <StatusBadge status={player.status} />
+                    <StatusBadge status={player.activo ? 'active' : 'inactive'} />
                   </div>
                 </div>
               </Card.Content>
@@ -140,15 +134,15 @@ const JugadorDetail = () => {
                 <div className="space-y-4">
                   <div>
                     <p className="text-sm text-white/60">Altura</p>
-                    <p className="font-medium text-white">{player.height} cm</p>
+                    <p className="font-medium text-white">{player.altura || 'N/A'} cm</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Peso</p>
-                    <p className="font-medium text-white">{player.weight} kg</p>
+                    <p className="font-medium text-white">{player.peso || 'N/A'} kg</p>
                   </div>
                   <div>
                     <p className="text-sm text-white/60">Pie Dominante</p>
-                    <p className="font-medium text-white capitalize">{player.dominantFoot}</p>
+                    <p className="font-medium text-white capitalize">{player.pieDominante || 'N/A'}</p>
                   </div>
                 </div>
               </Card.Content>
@@ -159,7 +153,7 @@ const JugadorDetail = () => {
                 <Card.Title>Notas</Card.Title>
               </Card.Header>
               <Card.Content>
-                <p className="text-white/80">{player.notes}</p>
+                <p className="text-white/80">{player.notas || 'Sin notas'}</p>
               </Card.Content>
             </Card>
           </div>
@@ -408,23 +402,25 @@ const JugadorDetail = () => {
           </Link>
           <div className="flex items-center space-x-4">
             <div className="w-16 h-16 bg-gradient-to-br from-neon-green to-green-500 rounded-full flex items-center justify-center">
-              <span className="text-white font-bold text-xl">{player.number}</span>
+              <span className="text-white font-bold text-xl">{player.numeroCamiseta}</span>
             </div>
             <div>
-              <h1 className="text-3xl font-bold text-white mb-2">{player.firstName} {player.lastName}</h1>
+              <h1 className="text-3xl font-bold text-white mb-2">{player.nombres} {player.apellidos}</h1>
               <div className="flex items-center space-x-4">
-                <StatusBadge status={player.status} />
-                <span className="text-white/60 text-sm">{player.position} · #{player.number}</span>
-                <span className="text-white/60 text-sm">{player.team}</span>
+                <StatusBadge status={player.activo ? 'active' : 'inactive'} />
+                <span className="text-white/60 text-sm capitalize">{player.posicion} · #{player.numeroCamiseta}</span>
+                <span className="text-white/60 text-sm">{player.equipo?.nombre || 'Sin equipo'}</span>
               </div>
             </div>
           </div>
         </div>
         
         <div className="flex items-center space-x-3">
-          <Button variant="outline" icon={Edit}>
-            Editar
-          </Button>
+          <Link to={`/jugadores/editar/${id}`}>
+            <Button variant="outline" icon={Edit}>
+              Editar
+            </Button>
+          </Link>
         </div>
       </motion.div>
 

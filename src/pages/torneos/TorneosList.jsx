@@ -1,115 +1,116 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Link } from 'react-router-dom'
-import { Plus, Search, Filter, Trophy, Users, Calendar, Eye, Edit, Trash2 } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Plus, Search, Filter, Trophy, Users, Calendar, Eye, Edit, Trash2, AlertCircle } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
 import Badge from '../../components/ui/Badge'
 import Modal from '../../components/ui/Modal'
 import Table from '../../components/ui/Table'
+import { tournamentService } from '../../services/tournamentService'
 
 const TorneosList = () => {
   const [searchTerm, setSearchTerm] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [selectedTournament, setSelectedTournament] = useState(null)
+  const [tournaments, setTournaments] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [filterStatus, setFilterStatus] = useState('ALL')
+  const [showFilters, setShowFilters] = useState(false)
+  const navigate = useNavigate()
 
-  const tournaments = [
-    { 
-      id: 1, 
-      name: 'Copa Elite 2024', 
-      category: 'Fútbol 11', 
-      teams: 8, 
-      minPlayers: 11, 
-      maxPlayers: 16,
-      status: 'active',
-      startDate: '2024-03-15',
-      endDate: '2024-05-20',
-      currentPhase: 'Fase de Grupos'
-    },
-    { 
-      id: 2, 
-      name: 'Liga Juvenil', 
-      category: 'Fútbol 7', 
-      teams: 12, 
-      minPlayers: 7, 
-      maxPlayers: 10,
-      status: 'active',
-      startDate: '2024-04-01',
-      endDate: '2024-06-15',
-      currentPhase: 'Liguilla Final'
-    },
-    { 
-      id: 3, 
-      name: 'Torneo Rápido', 
-      category: 'Futsal', 
-      teams: 6, 
-      minPlayers: 5, 
-      maxPlayers: 7,
-      status: 'pending',
-      startDate: '2024-04-20',
-      endDate: '2024-04-25',
-      currentPhase: 'No iniciado'
-    },
-    { 
-      id: 4, 
-      name: 'Copa Masters', 
-      category: 'Fútbol 11', 
-      teams: 16, 
-      minPlayers: 11, 
-      maxPlayers: 18,
-      status: 'completed',
-      startDate: '2024-01-10',
-      endDate: '2024-03-10',
-      currentPhase: 'Finalizado'
+  const handleExportCSV = () => {
+    const headers = ['ID', 'Nombre', 'Categoria', 'Estado', 'Fecha Creacion']
+    const data = filteredTournaments.map(t => [
+      t.id, 
+      t.nombre, 
+      t.categoria, 
+      t.estado, 
+      (t.fechaCreacion || t.createdAt) ? new Date(t.fechaCreacion || t.createdAt).toLocaleDateString() : 'N/A'
+    ])
+    
+    const csvContent = [headers, ...data].map(e => e.join(",")).join("\n")
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.setAttribute("href", url)
+    link.setAttribute("download", `torneos_${new Date().toISOString().slice(0,10)}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  useEffect(() => {
+    loadTournaments()
+  }, [])
+
+  const loadTournaments = async () => {
+    try {
+      setLoading(true)
+      const data = await tournamentService.getAll()
+      setTournaments(data)
+      setError('')
+    } catch (error) {
+      console.error('Error loading tournaments:', error)
+      setError('Error al cargar los torneos')
+    } finally {
+      setLoading(false)
     }
-  ]
+  }
 
-  const filteredTournaments = tournaments.filter(tournament =>
-    tournament.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    tournament.category.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  const handleDeleteTournament = async () => {
+    try {
+      await tournamentService.delete(selectedTournament.id)
+      await loadTournaments()
+      setShowDeleteModal(false)
+      setSelectedTournament(null)
+    } catch (error) {
+      console.error('Error deleting tournament:', error)
+      setError('Error al eliminar el torneo')
+    }
+  }
+
+  const filteredTournaments = tournaments.filter(tournament => {
+    const matchesSearch = tournament.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         tournament.categoria?.toString().toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesStatus = filterStatus === 'ALL' || tournament.status === filterStatus || tournament.estado === filterStatus
+    return matchesSearch && matchesStatus
+  })
 
   const columns = [
     {
-      key: 'name',
+      key: 'nombre',
       title: 'Nombre',
       render: (value, row) => (
         <div>
           <p className="font-medium text-white">{value}</p>
-          <p className="text-sm text-white/60">{row.category}</p>
+          <p className="text-sm text-white/60">{row.categoria}</p>
         </div>
       )
     },
     {
-      key: 'teams',
-      title: 'Equipos',
-      render: (value) => (
-        <div className="flex items-center space-x-2">
-          <Users className="w-4 h-4 text-white/40" />
-          <span>{value}</span>
-        </div>
-      )
-    },
-    {
-      key: 'players',
+      key: 'jugadores',
       title: 'Jugadores',
       render: (value, row) => (
         <div>
-          <p className="text-sm">{row.minPlayers}-{row.maxPlayers}</p>
+          <p className="text-sm">{row.minJugadores}-{row.maxJugadores}</p>
         </div>
       )
     },
     {
-      key: 'status',
+      key: 'estado',
       title: 'Estado',
       render: (value) => <StatusBadge status={value} />
     },
     {
-      key: 'currentPhase',
-      title: 'Fase Actual',
-      render: (value) => (
-        <span className="text-sm text-white/80">{value}</span>
+      key: 'fechaCreacion',
+      title: 'Fecha Creación',
+      render: (value, row) => (
+        <span className="text-sm text-white/80">
+          {(value || row.createdAt) ? new Date(value || row.createdAt).toLocaleDateString() : 'N/A'}
+        </span>
       )
     }
   ]
@@ -119,14 +120,14 @@ const TorneosList = () => {
       icon: Eye,
       label: 'Ver detalles',
       onClick: (tournament) => {
-        window.location.href = `/torneos/${tournament.id}`
+        navigate(`/torneos/${tournament.id}`)
       }
     },
     {
       icon: Edit,
       label: 'Editar',
       onClick: (tournament) => {
-        console.log('Editar torneo:', tournament)
+        navigate(`/torneos/editar/${tournament.id}`)
       }
     },
     {
@@ -139,12 +140,6 @@ const TorneosList = () => {
       }
     }
   ]
-
-  const handleDeleteTournament = () => {
-    console.log('Eliminando torneo:', selectedTournament)
-    setShowDeleteModal(false)
-    setSelectedTournament(null)
-  }
 
   return (
     <div className="space-y-6">
@@ -166,7 +161,22 @@ const TorneosList = () => {
         </Link>
       </motion.div>
 
-      {/* Filters */}
+      {/* Error Message */}
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <Card className="border-red-500/50 bg-red-500/10">
+            <div className="flex items-center space-x-3">
+              <AlertCircle className="w-5 h-5 text-red-400" />
+              <p className="text-red-400">{error}</p>
+            </div>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* Filter & Export Bar */}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -182,20 +192,61 @@ const TorneosList = () => {
                 icon={Search}
               />
             </div>
-            <Button variant="outline" icon={Filter}>
-              Filtros
-            </Button>
+            <div className="flex space-x-2">
+              <Button 
+                variant={showFilters ? 'primary' : 'outline'} 
+                icon={Filter}
+                onClick={() => setShowFilters(!showFilters)}
+              >
+                {showFilters ? 'Ocultar Filtros' : 'Filtros'}
+              </Button>
+              <Button variant="outline" onClick={handleExportCSV}>
+                Exportar
+              </Button>
+            </div>
           </div>
+
+          {showFilters && (
+            <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap gap-2">
+              <span className="text-xs text-white/40 w-full mb-1">Filtrar por estado:</span>
+              {['ALL', 'CONFIGURACION', 'EN_CURSO', 'FINALIZADO'].map(status => (
+                <Badge
+                  key={status}
+                  variant={filterStatus === status ? 'neon' : 'outline'}
+                  className="cursor-pointer hover:bg-white/10"
+                  onClick={() => setFilterStatus(status)}
+                >
+                  {status === 'ALL' ? 'Todos' : status}
+                </Badge>
+              ))}
+            </div>
+          )}
         </Card>
       </motion.div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {[
-          { title: 'Activos', value: '2', color: 'from-neon-green to-green-500' },
-          { title: 'Pendientes', value: '1', color: 'from-yellow-500 to-orange-500' },
-          { title: 'Finalizados', value: '1', color: 'from-electric-blue to-blue-500' },
-          { title: 'Total', value: '4', color: 'from-purple-500 to-pink-500' }
+          { 
+            title: 'En Configuración', 
+            value: tournaments.filter(t => t.estado === 'CONFIGURACION').length, 
+            color: 'from-yellow-500 to-orange-500' 
+          },
+          { 
+            title: 'En Curso', 
+            value: tournaments.filter(t => t.estado === 'EN_CURSO').length, 
+            color: 'from-neon-green to-green-500' 
+          },
+          { 
+            title: 'Finalizados', 
+            value: tournaments.filter(t => t.estado === 'FINALIZADO').length, 
+            color: 'from-electric-blue to-blue-500' 
+          },
+          { 
+            title: 'Total', 
+            value: tournaments.length, 
+            color: 'from-purple-500 to-pink-500' 
+          }
         ].map((stat, index) => (
           <motion.div
             key={stat.title}
@@ -227,11 +278,17 @@ const TorneosList = () => {
           </Card.Header>
           
           <Card.Content>
-            <Table
-              columns={columns}
-              data={filteredTournaments}
-              actions={actions}
-            />
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-neon-green"></div>
+              </div>
+            ) : (
+              <Table
+                columns={columns}
+                data={filteredTournaments}
+                actions={actions}
+              />
+            )}
           </Card.Content>
         </Card>
       </motion.div>
@@ -275,6 +332,9 @@ const TorneosList = () => {
 
 const StatusBadge = ({ status }) => {
   const statusConfig = {
+    CONFIGURACION: { variant: 'warning', label: 'Configuración' },
+    EN_CURSO: { variant: 'success', label: 'En Curso' },
+    FINALIZADO: { variant: 'info', label: 'Finalizado' },
     active: { variant: 'success', label: 'Activo' },
     pending: { variant: 'warning', label: 'Pendiente' },
     completed: { variant: 'info', label: 'Finalizado' },

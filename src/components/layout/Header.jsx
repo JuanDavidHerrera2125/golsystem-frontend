@@ -2,7 +2,7 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { Menu, Bell, Search, Settings, User } from 'lucide-react'
 import { useUIStore } from '../../store/uiStore'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 
 const Header = () => {
   const { toggleSidebar } = useUIStore()
@@ -17,7 +17,13 @@ const Header = () => {
       '/partidos': 'Partidos',
       '/historicos': 'Históricos'
     }
-    return pathMap[location.pathname] || 'Dashboard'
+    const path = location.pathname
+    if (path.startsWith('/torneos/')) return 'Detalle de Torneo'
+    if (path.startsWith('/equipos/')) return 'Detalle de Equipo'
+    if (path.startsWith('/jugadores/')) return 'Detalle de Jugador'
+    if (path.startsWith('/partidos/')) return 'Detalle de Partido'
+    if (path.startsWith('/admin')) return 'Administración'
+    return pathMap[path] || 'Dashboard'
   }
 
   return (
@@ -67,13 +73,15 @@ const Header = () => {
             <span className="absolute top-1 right-1 w-2 h-2 bg-neon-green rounded-full animate-pulse"></span>
           </motion.button>
 
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-all"
-          >
-            <Settings className="w-5 h-5" />
-          </motion.button>
+          <Link to="/admin">
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              className="p-2 text-white/60 hover:text-white hover:bg-white/10 rounded-lg transition-all"
+            >
+              <Settings className="w-5 h-5" />
+            </motion.button>
+          </Link>
 
           <motion.div
             whileHover={{ scale: 1.05 }}

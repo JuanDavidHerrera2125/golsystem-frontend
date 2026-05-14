@@ -3,61 +3,61 @@ import api from './api'
 export const teamService = {
   // Obtener todos los equipos
   getAll: async () => {
-    const response = await api.get('/teams')
+    const response = await api.get('/equipos')
     return response.data
   },
 
   // Obtener equipo por ID
   getById: async (id) => {
-    const response = await api.get(`/teams/${id}`)
+    const response = await api.get(`/equipos/${id}`)
+    return response.data
+  },
+
+  // Obtener equipo por código
+  getByCodigo: async (codigoEquipo) => {
+    const response = await api.get(`/equipos/codigo/${codigoEquipo}`)
+    return response.data
+  },
+
+  // Obtener equipos activos
+  getActive: async () => {
+    const response = await api.get('/equipos/activos')
     return response.data
   },
 
   // Crear nuevo equipo
   create: async (teamData) => {
-    const response = await api.post('/teams', teamData)
+    const response = await api.post('/equipos', teamData)
     return response.data
   },
 
   // Actualizar equipo
   update: async (id, teamData) => {
-    const response = await api.put(`/teams/${id}`, teamData)
+    const response = await api.put(`/equipos/${id}`, teamData)
+    return response.data
+  },
+
+  // Desactivar equipo
+  deactivate: async (id) => {
+    const response = await api.put(`/equipos/${id}/desactivar`)
+    return response.data
+  },
+
+  // Activar equipo
+  activate: async (id) => {
+    const response = await api.put(`/equipos/${id}/activar`)
     return response.data
   },
 
   // Eliminar equipo
   delete: async (id) => {
-    const response = await api.delete(`/teams/${id}`)
+    const response = await api.delete(`/equipos/${id}`)
     return response.data
   },
 
-  // Obtener jugadores de un equipo
-  getPlayers: async (teamId) => {
-    const response = await api.get(`/teams/${teamId}/players`)
-    return response.data
-  },
-
-  // Obtener partidos de un equipo
-  getMatches: async (teamId) => {
-    const response = await api.get(`/teams/${teamId}/matches`)
-    return response.data
-  },
-
-  // Obtener estadísticas de un equipo
-  getStatistics: async (teamId) => {
-    const response = await api.get(`/teams/${teamId}/statistics`)
-    return response.data
-  },
-
-  // Agregar jugador a equipo
-  addPlayer: async (teamId, playerData) => {
-    const response = await api.post(`/teams/${teamId}/players`, playerData)
-    return response.data
-  },
-
-  // Eliminar jugador de equipo
-  removePlayer: async (teamId, playerId) => {
-    const response = await api.delete(`/teams/${teamId}/players/${playerId}`)
+  // Verificar si existe equipo por código
+  existsByCodigo: async (codigoEquipo) => {
+    const response = await api.get(`/equipos/exists/codigo/${codigoEquipo}`)
     return response.data
   }
 }
